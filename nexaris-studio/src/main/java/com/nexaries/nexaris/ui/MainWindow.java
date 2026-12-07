@@ -23,6 +23,7 @@ public final class MainWindow extends JFrame {
     private final ProjectManagerPanel projectManagerPanel = new ProjectManagerPanel();
     private final JSplitPane workspaceSplit;
     private boolean terminalVisible;
+    private boolean closing;
     private final EventManager eventManager = new EventManager();
     private final NotificationCenter notificationCenter = new NotificationCenter(eventManager);
     private final ThemeManager themeManager = new ThemeManager();
@@ -33,7 +34,7 @@ public final class MainWindow extends JFrame {
 
     public MainWindow(String applicationName, String version) {
         super(applicationName);
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         setMinimumSize(new Dimension(900, 600));
         setSize(1180, 760);
         setLocationRelativeTo(null);
@@ -51,8 +52,37 @@ public final class MainWindow extends JFrame {
         restoreWorkspaceLayout();
         restoreThemePreference();
         addWindowListener(new WindowAdapter() {
-            @Override public void windowClosing(WindowEvent event) { terminalPanel.shutdown(); }
+            @Override public void windowClosing(WindowEvent event) { closeApplication(); }
         });
+    }
+
+    /**
+     * Unico punto de cierre de la aplicacion: lo usan el boton X y Archivo → Salir.
+     * Cierra las sesiones de terminal, libera la ventana aunque el cierre falle y evita cierres duplicados.
+     */
+    private void closeApplication() {
+        if (closing) return;
+        closing = true;
+        try {
+            terminalPanel.shutdown();
+        } catch (Exception error) {
+            System.err.println("Error al cerrar las sesiones de terminal: " + error.getMessage());
+        } finally {
+            try {
+                if (floatingTerminalDialog != null) {
+                    floatingTerminalDialog.dispose();
+                    floatingTerminalDialog = null;
+                }
+            } catch (RuntimeException error) {
+                System.err.println("Error al cerrar la terminal flotante: " + error.getMessage());
+            } finally {
+                try {
+                    dispose();
+                } finally {
+                    System.exit(0);
+                }
+            }
+        }
     }
 
     private javax.swing.JPanel createBrandHeader(String version) {
@@ -113,7 +143,7 @@ public final class MainWindow extends JFrame {
         JMenuBar bar = new JMenuBar();
         JMenu file = new JMenu("Archivo");
         JMenuItem exit = new JMenuItem("Salir");
-        exit.addActionListener(e -> { terminalPanel.shutdown(); dispose(); });
+        exit.addActionListener(e -> closeApplication());
         file.add(exit);
 
         JMenu tools = new JMenu("Herramientas");
